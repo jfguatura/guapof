@@ -67,6 +67,7 @@ tr.cur{background:var(--hi);outline:1px solid var(--acc)}
 .top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
 #load{position:fixed;right:14px;bottom:14px;background:var(--acc);color:#fff;padding:6px 10px;border-radius:8px;display:none;font-size:12.5px}
 footer{padding:0 16px 24px;color:var(--mut);font-size:11.5px;max-width:1100px}
+th .cr{font-weight:400;color:var(--mut,#9aa);font-size:10px}
 </style>
 </head>
 <body>
@@ -91,8 +92,10 @@ footer{padding:0 16px 24px;color:var(--mut);font-size:11.5px;max-width:1100px}
         <select id="tipo"><option value="all">Coletivas + individuais</option><option value="1">Só coletivas</option><option value="2">Só individuais</option></select></label>
       <label id="pbWrap">Base do percentual
         <select id="pb"><option value="root">Despesa total (do mesmo recorte)</option><option value="parent">Nó pai</option></select></label>
-      <label id="ipcaWrap" style="display:none">Valores em R$
-        <select id="ipca"><option value="0">Correntes de cada pesquisa</option><option value="1">2017-18 atualizado (IPCA)</option></select></label>
+      <label id="ipcaWrap" style="display:none">Correção dos valores de 2017-18
+        <select id="corr"></select></label>
+      <label id="corrFWrap" style="display:none">Fator ou % (ex.: 1,52 ou 52%)
+        <input id="corrF" type="text" value="1,00" style="width:100%;box-sizing:border-box"></label>
     </div>
     <div class="crumb" id="crumb"></div>
     <div id="mapbox">
@@ -140,7 +143,7 @@ const AREAS=[
  {id:'interior',n:'Interior (tudo fora da capital)',cells:[1,2,3]},
  {id:'rm',n:'Resto da região metropolitana',cells:[1]},
  {id:'urbuf',n:'Resto urbano da UF',cells:[2]}];
-const S={cmp:'delta',met:'pct',dm:'abs',lvl:'uf',area:0,cls:0,tipo:'all',pb:'root',node:0,sel:'BR',ipca:0,hideZ:true,open:new Set([0,1])};
+const S={cmp:'delta',met:'pct',dm:'abs',lvl:'uf',area:0,cls:0,tipo:'all',pb:'root',node:0,sel:'BR',corr:(META.corr&&META.corr.padrao)||'none',cfat:1,hideZ:true,open:new Set([0,1])};
 const DATA={}, memo=new Map();
 let tipoOK=[1,1,1,1];
 function setTipo(){tipoOK=S.tipo==='all'?[0,1,1,1]:[0,S.tipo==='1'?1:0,S.tipo==='2'?1:0,0];}
@@ -168,7 +171,15 @@ function units(){
 }
 function brUnit(){const ix=GEO.ufs.map((_,i)=>i);return{id:'BR',name:'Brasil',sigla:'BR',ufs:ix,cells:areaCells(ix)};}
 function agg(ed,node,u){const C=chunk(ed),Sx=cellSums(ed,node);let s=0,N=0,n=0;for(const c of u.cells){s+=Sx[c];N+=C.N[c];n+=C.n[c];}return{s,N,n};}
-const scale17=()=>S.ipca&&META.ipca?META.ipca:1;
+function scale17(){
+  if(S.corr==='custom')return S.cfat>0?S.cfat:1;
+  const c=((META.corr||{}).indices||[]).find(x=>x.id===S.corr);return c?c.fator:1;
+}
+function corrRotulo(){
+  if(S.met!=='rs'||scale17()===1)return '';
+  const c=((META.corr||{}).indices||[]).find(x=>x.id===S.corr);
+  return (c?c.nome:'índice personalizado')+' ×'+scale17().toFixed(4).replace('.',',');
+}
 function val(ed,node,u){
   const a=agg(ed,node,u);if(a.N<=0)return{v:NaN,n:a.n};
   if(S.met==='rs')return{v:a.s/a.N*(ed===EDS[0]?scale17():1),n:a.n};
@@ -279,7 +290,7 @@ function renderTree(){
     if(has&&open)for(const k of sortKids(i,A17,A24))walk(k);
   })(0);
   const dl=S.dm==='rel'?'Var. (%)':(pct?'Var. (p.p.)':'Var. (R$)');
-  $('tree').innerHTML=`<thead><tr><th>Categoria · grupo · subgrupo · item</th><th>${EDS[0]} (${un})</th><th>${EDS[1]} (${un})</th><th>${dl}</th></tr></thead><tbody>${rows.join('')}</tbody>`;
+  $('tree').innerHTML=`<thead><tr><th>Categoria · grupo · subgrupo · item</th><th>${EDS[0]} (${un})${corrRotulo()?'<br><small class="cr">corrigido: '+corrRotulo()+'</small>':''}</th><th>${EDS[1]} (${un})</th><th>${dl}</th></tr></thead><tbody>${rows.join('')}</tbody>`;
   $('tree').querySelectorAll('tr.node').forEach(tr=>tr.onclick=ev=>{const i=+tr.dataset.i;
     if(ev.target.classList.contains('tg')){if(S.open.has(i))S.open.delete(i);else S.open.add(i);renderTree();return;}
     S.node=i;if(kids[i].length&&!S.open.has(i))S.open.add(i);refresh();});
@@ -294,7 +305,7 @@ function refresh(){
   const keys=(S.cmp==='delta'?EDS:[S.cmp]).map(e=>e+'|'+S.cls);
   EDS.forEach(e=>{if(!keys.includes(e+'|'+S.cls))keys.push(e+'|'+S.cls);});
   ensure(keys,()=>{
-    $('dmWrap').style.display=S.cmp==='delta'?'':'none';$('pbWrap').style.display=S.met==='pct'?'':'none';
+    $('dmWrap').style.display=S.cmp==='delta'?'':'none';$('pbWrap').style.display=S.met==='pct'?'':'none';$('ipcaWrap').style.display=S.met==='rs'&&META.corr?'':'none';$('corrFWrap').style.display=S.met==='rs'&&S.corr==='custom'?'':'none';
     UNITS=units();if(S.sel!=='BR'&&!UNITS.find(u=>u.id===S.sel))S.sel='BR';
     crumb();renderMap();renderTree();
   });
@@ -308,12 +319,20 @@ $('area').onchange=e=>{S.area=+e.target.value;memo.clear();refresh();};
 $('cls').onchange=e=>{S.cls=+e.target.value;memo.clear();refresh();};
 $('tipo').onchange=e=>{S.tipo=e.target.value;memo.clear();refresh();};
 $('pb').onchange=e=>{S.pb=e.target.value;refresh();};
-$('ipca').onchange=e=>{S.ipca=+e.target.value;refresh();};
+$('corr').innerHTML=[['none','Sem correção (R$ correntes de cada pesquisa)']].concat(((META.corr||{}).indices||[]).map(c=>[c.id,c.nome+' — ×'+c.fator.toFixed(6).replace('.',',')+' ('+c.periodo+')'])).concat([['custom','Personalizado…']]).map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('');
+$('corr').value=S.corr;
+$('corr').onchange=e=>{S.corr=e.target.value;refresh();};
+function lerFator(){
+  let s=$('corrF').value.trim().replace(/\s/g,'').replace(',','.');let f=NaN;
+  if(s.endsWith('%'))f=1+parseFloat(s)/100;else f=parseFloat(s);
+  S.cfat=Number.isFinite(f)&&f>0?f:1;$('corrF').style.borderColor=Number.isFinite(f)&&f>0?'':'#d9534f';
+}
+$('corrF').oninput=()=>{lerFator();refresh();};
 $('hideZ').onclick=()=>{S.hideZ=!S.hideZ;$('hideZ').classList.toggle('on',S.hideZ);renderTree();};
 $('exp').onclick=()=>{const add=[];S.open.forEach(i=>kids[i].forEach(k=>add.push(k)));add.forEach(k=>S.open.add(k));renderTree();};
 $('col').onclick=()=>{S.open=new Set([0]);renderTree();};
 $('csv').onclick=()=>{
-  const L=[['unidade','area','segmento','no','tipo_despesa','medida','valor_'+EDS[0],'valor_'+EDS[1],'variacao','n_amostra_'+EDS[0],'n_amostra_'+EDS[1]].join(';')];
+  const L=[['unidade','area','segmento','no','tipo_despesa','medida','valor_'+EDS[0]+(S.met==='rs'&&scale17()!==1?'_corrigido_x'+scale17().toFixed(6):''),'valor_'+EDS[1],'variacao','n_amostra_'+EDS[0],'n_amostra_'+EDS[1]].join(';')];
   const sv=S.cmp,sd=S.dm;S.cmp='delta';
   for(const u of units()){const r=cur(S.node,u);L.push([u.name,AREAS[S.area].n,META.classes[S.cls],names[S.node],S.tipo,S.met==='pct'?'% ('+S.pb+')':'R$/mes/familia',r.a.v,r.b.v,r.v,r.a.n,r.b.n].map(x=>typeof x==='number'?String(x).replace('.',','):x).join(';'));}
   S.cmp=sv;S.dm=sd;
@@ -321,7 +340,6 @@ $('csv').onclick=()=>{
 };
 $('subt').textContent=META.subtitulo;
 $('foot').innerHTML=META.rodape;
-if(META.ipca){$('ipcaWrap').style.display='';}
 $('hideZ').classList.add('on');
 refresh();
 </script>
