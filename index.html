@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mapa das despesas — POF</title>
+<style>
+:root{--bg:#f4f3ef;--card:#fff;--ink:#1c2326;--mut:#5f6b70;--line:#d9d6cd;--acc:#0b6e69;--hi:#e4f1ef;--warn:#9a5b00;--na:#d8d8d4}
+@media (prefers-color-scheme:dark){:root{--bg:#14181a;--card:#1c2225;--ink:#e7ebec;--mut:#9aa6a9;--line:#323b3e;--acc:#52c3ba;--hi:#1c3431;--warn:#e0a24a;--na:#3a4144}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:14px 16px 4px}
+h1{font-size:18px;margin:0 0 2px}
+.sub{color:var(--mut);font-size:12.5px}
+.wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;padding:10px 16px 20px}
+@media (max-width:980px){.wrap{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.controls{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px 12px;margin-bottom:10px}
+.controls label{display:flex;flex-direction:column;font-size:11.5px;color:var(--mut);gap:2px}
+select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 6px}
+button{cursor:pointer}
+button:hover,select:hover{border-color:var(--acc)}
+.seg{display:flex;gap:0}
+.seg button{border-radius:0;margin-left:-1px;flex:1;padding:5px 4px;font-size:12.5px}
+.seg button:first-child{border-radius:6px 0 0 6px;margin-left:0}
+.seg button:last-child{border-radius:0 6px 6px 0}
+.seg button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.crumb{margin:6px 0 8px;font-size:13px}
+.crumb b{color:var(--acc)}
+.crumb a{color:var(--acc);cursor:pointer;text-decoration:underline}
+#mapbox{position:relative}
+svg#map{width:100%;height:auto;max-height:640px;display:block}
+svg#map path.uf{stroke:var(--card);stroke-width:.6;cursor:pointer;transition:opacity .1s}
+svg#map path.uf.dim{opacity:.55}
+svg#map path.uf.sel{stroke:var(--ink);stroke-width:1.6}
+svg#map path.hatch{pointer-events:none;fill:url(#hatchp)}
+svg#map path.rb{fill:none;stroke:var(--ink);stroke-width:1.1;pointer-events:none;opacity:.55}
+#tip{position:fixed;pointer-events:none;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.18);border-radius:8px;padding:8px 10px;font-size:12.5px;max-width:290px;display:none;z-index:10}
+#tip b{display:block;margin-bottom:3px}
+#tip .w{color:var(--warn)}
+.legend{display:flex;align-items:center;gap:8px;margin:8px 0 2px;font-size:12px;color:var(--mut)}
+.legend .bar{flex:1;height:10px;border-radius:5px;border:1px solid var(--line)}
+.hint{font-size:11.5px;color:var(--mut);margin-top:4px}
+.sw{display:inline-block;width:14px;height:10px;vertical-align:middle;border:1px solid var(--line);margin-right:4px;background-image:repeating-linear-gradient(45deg,var(--mut) 0 1px,transparent 1px 4px)}
+.rank{margin-top:10px;max-height:300px;overflow:auto;border-top:1px solid var(--line)}
+.rank div.r{display:grid;grid-template-columns:34px 1fr 118px;gap:6px;align-items:center;padding:2px 0;cursor:pointer;font-size:12.5px}
+.rank div.r:hover,.rank div.r.sel{background:var(--hi)}
+.rank .b{height:8px;background:var(--acc);border-radius:2px;opacity:.75}
+.rank .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rank .neg{background:#2a5c9e}
+.tree{max-height:78vh;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{position:sticky;top:0;background:var(--card);text-align:right;padding:4px 6px;border-bottom:1px solid var(--line);font-weight:600;white-space:nowrap}
+th:first-child{text-align:left}
+td{padding:2px 6px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td:first-child{text-align:left;white-space:normal}
+tr.node{cursor:pointer}
+tr.node:hover{background:var(--hi)}
+tr.cur{background:var(--hi);outline:1px solid var(--acc)}
+.tg{display:inline-block;width:14px;color:var(--mut);cursor:pointer;user-select:none}
+.tag{font-size:10.5px;color:var(--warn);border:1px solid var(--warn);border-radius:8px;padding:0 5px;margin-left:5px;white-space:nowrap}
+.pos{color:#b8501d}.neg{color:#2a5c9e}
+.muted{color:var(--mut)}
+.tag.ok{color:var(--acc);border-color:var(--acc)}
+.cod{color:var(--mut);font-size:11px;margin-left:2px}
+.sel-info{font-size:12.5px;margin-bottom:6px}
+.top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+#load{position:fixed;right:14px;bottom:14px;background:var(--acc);color:#fff;padding:6px 10px;border-radius:8px;display:none;font-size:12.5px}
+footer{padding:0 16px 24px;color:var(--mut);font-size:11.5px;max-width:1100px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Despesas das famílias — POF 2017-18 e 2024-25</h1>
+  <div class="sub" id="subt"></div>
+</header>
+<div class="wrap">
+  <section class="card">
+    <div class="controls">
+      <label>Comparação
+        <div class="seg" id="cmp"><button data-v="2017-18">2017-18</button><button data-v="2024-25">2024-25</button><button data-v="delta" class="on">Variação</button></div></label>
+      <label>Medida
+        <div class="seg" id="met"><button data-v="rs">R$/mês</button><button data-v="pct" class="on">% da despesa</button></div></label>
+      <label id="dmWrap">Variação em
+        <div class="seg" id="dm"><button data-v="abs" class="on">Absoluta</button><button data-v="rel">Relativa (%)</button></div></label>
+      <label>Nível geográfico
+        <div class="seg" id="lvl"><button data-v="uf" class="on">UF</button><button data-v="reg">Grandes Regiões</button></div></label>
+      <label>Área dentro da UF/região<select id="area"></select></label>
+      <label>Famílias<select id="cls"></select></label>
+      <label>Tipo de despesa
+        <select id="tipo"><option value="all">Coletivas + individuais</option><option value="1">Só coletivas</option><option value="2">Só individuais</option></select></label>
+      <label id="pbWrap">Base do percentual
+        <select id="pb"><option value="root">Despesa total (do mesmo recorte)</option><option value="parent">Nó pai</option></select></label>
+      <label id="ipcaWrap" style="display:none">Valores em R$
+        <select id="ipca"><option value="0">Correntes de cada pesquisa</option><option value="1">2017-18 atualizado (IPCA)</option></select></label>
+    </div>
+    <div class="crumb" id="crumb"></div>
+    <div id="mapbox">
+      <svg id="map" xmlns="http://www.w3.org/2000/svg">
+        <defs><pattern id="hatchp" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="none"/><line x1="0" y1="0" x2="0" y2="5" stroke="#222" stroke-opacity=".55" stroke-width="1.4"/></pattern></defs>
+        <g id="gu"></g><g id="gh"></g><g id="gb"></g>
+      </svg>
+      <div id="tip"></div>
+    </div>
+    <div class="legend"><span id="lmin"></span><div class="bar" id="lbar"></div><span id="lmax"></span></div>
+    <div class="hint"><span class="sw"></span>Hachurado: menos de 30 famílias na amostra no recorte (estimativa pouco confiável). Cinza: sem dados.</div>
+    <div class="rank" id="rank"></div>
+    <div class="top" style="margin-top:8px"><button id="csv">Baixar CSV do mapa atual</button></div>
+  </section>
+  <section class="card">
+    <div class="sel-info" id="selinfo"></div>
+    <div class="top">
+      <button id="exp">Expandir um nível</button><button id="col">Recolher tudo</button>
+      <button id="hideZ" class="on" title="Esconde itens com valor zero nas duas pesquisas">Ocultar itens zerados</button>
+    </div>
+    <div class="tree"><table id="tree"></table></div>
+  </section>
+</div>
+<footer id="foot"></footer>
+<div id="load">Carregando dados…</div>
+<script src="data/geo.js"></script>
+<script src="data/meta.js"></script>
+<script>
+"use strict";
+const GEO=window.GEO, META=window.META, EDS=META.eds, NC=GEO.ufs.length*4;
+const fmtN=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
+const $=id=>document.getElementById(id);
+/* ---------- árvore ---------- */
+const NN=META.nodes.length, parent=new Int32Array(NN), kind=new Uint8Array(NN), tipoN=new Uint8Array(NN), cmpN=new Uint8Array(NN), depth=new Uint8Array(NN);
+const names=[], c17=[], c24=[], alt=[], kids=Array.from({length:NN},()=>[]);
+META.nodes.forEach((n,i)=>{parent[i]=n[0];names[i]=n[1];kind[i]=n[2];tipoN[i]=n[3];cmpN[i]=n[4];depth[i]=n[5];c17[i]=n[6];c24[i]=n[7];alt[i]=n[8]||'';if(i>0)kids[n[0]].push(i);});
+const leafCache=new Array(NN);
+function leavesOf(n){if(leafCache[n])return leafCache[n];let r;if(kind[n]===2)r=[n];else{r=[];for(const k of kids[n])for(const l of leavesOf(k))r.push(l);}leafCache[n]=r;return r;}
+/* ---------- estado ---------- */
+const AREAS=[
+ {id:'todas',n:'Todas as áreas',cells:[0,1,2,3]},
+ {id:'urbano',n:'Urbano (capital + resto da RM + resto urbano)',cells:[0,1,2]},
+ {id:'rural',n:'Rural',cells:[3]},
+ {id:'capital',n:'Capital (município da capital)',cells:[0]},
+ {id:'interior',n:'Interior (tudo fora da capital)',cells:[1,2,3]},
+ {id:'rm',n:'Resto da região metropolitana',cells:[1]},
+ {id:'urbuf',n:'Resto urbano da UF',cells:[2]}];
+const S={cmp:'delta',met:'pct',dm:'abs',lvl:'uf',area:0,cls:0,tipo:'all',pb:'root',node:0,sel:'BR',ipca:0,hideZ:true,open:new Set([0,1])};
+const DATA={}, memo=new Map();
+let tipoOK=[1,1,1,1];
+function setTipo(){tipoOK=S.tipo==='all'?[0,1,1,1]:[0,S.tipo==='1'?1:0,S.tipo==='2'?1:0,0];}
+function b64(s){const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer;}
+function ensure(keys,cb){
+  const need=keys.filter(k=>!DATA[k]);if(!need.length){cb();return;}
+  $('load').style.display='block';let left=need.length;
+  need.forEach(k=>{const s=document.createElement('script');const[e,c]=k.split('|');s.src=`data/dados_${e}_${c}.js`;
+    s.onload=()=>{const d=window.POFD[k];DATA[k]={N:Float64Array.from(d.N),n:Int32Array.from(d.n),start:new Uint32Array(b64(d.start)),cell:new Uint8Array(b64(d.cell)),val:new Float32Array(b64(d.val))};
+      if(--left===0){$('load').style.display='none';cb();}};
+    s.onerror=()=>{$('load').textContent='Falha ao carregar '+s.src;};document.head.appendChild(s);});
+}
+const chunk=ed=>DATA[ed+'|'+S.cls];
+function cellSums(ed,node){
+  const key=ed+'|'+S.cls+'|'+S.tipo+'|'+node;let r=memo.get(key);if(r)return r;
+  const C=chunk(ed);r=new Float64Array(NC);
+  for(const l of leavesOf(node)){if(!tipoOK[tipoN[l]])continue;for(let k=C.start[l];k<C.start[l+1];k++){const c=C.cell[k];r[c]+=C.val[k]*C.N[c];}}
+  if(memo.size>400)memo.clear();memo.set(key,r);return r;
+}
+/* ---------- unidades geográficas ---------- */
+function areaCells(ufIdx){const a=AREAS[S.area].cells,r=[];for(const i of ufIdx)for(const x of a)r.push(i*4+x);return r;}
+function units(){
+  if(S.lvl==='uf')return GEO.ufs.map((u,i)=>({id:u.c,name:u.n,sigla:u.s,ufs:[i],cells:areaCells([i])}));
+  return GEO.regs.map(r=>{const ix=[];GEO.ufs.forEach((u,i)=>{if(u.r===r.id)ix.push(i);});return{id:'R'+r.id,name:r.n,sigla:r.n,ufs:ix,cells:areaCells(ix)};});
+}
+function brUnit(){const ix=GEO.ufs.map((_,i)=>i);return{id:'BR',name:'Brasil',sigla:'BR',ufs:ix,cells:areaCells(ix)};}
+function agg(ed,node,u){const C=chunk(ed),Sx=cellSums(ed,node);let s=0,N=0,n=0;for(const c of u.cells){s+=Sx[c];N+=C.N[c];n+=C.n[c];}return{s,N,n};}
+const scale17=()=>S.ipca&&META.ipca?META.ipca:1;
+function val(ed,node,u){
+  const a=agg(ed,node,u);if(a.N<=0)return{v:NaN,n:a.n};
+  if(S.met==='rs')return{v:a.s/a.N*(ed===EDS[0]?scale17():1),n:a.n};
+  const den=S.pb==='parent'&&node>0?parent[node]:0;const d=agg(ed,den,u).s;
+  return{v:d>0?a.s/d*100:NaN,n:a.n};
+}
+function cur(node,u){
+  if(S.cmp!=='delta'){const r=val(S.cmp,node,u);return{v:r.v,n:r.n,a:r,b:null};}
+  const a=val(EDS[0],node,u),b=val(EDS[1],node,u);let v=NaN;
+  if(Number.isFinite(a.v)&&Number.isFinite(b.v))v=S.dm==='abs'?b.v-a.v:(a.v>0?(b.v/a.v-1)*100:NaN);
+  return{v,n:Math.min(a.n,b.n),a,b};
+}
+/* ---------- cores ---------- */
+const SEQ=['#eef7f6','#a9d8d3','#4fb0a7','#1e8079','#0b4d49'],DIV=['#2a5c9e','#7fa8d8','#f1f1ee','#f0a35e','#b8501d'];
+function hex(h){return[1,3,5].map(i=>parseInt(h.substr(i,2),16));}
+function ramp(st,t){t=Math.max(0,Math.min(1,t));const x=t*(st.length-1),i=Math.min(st.length-2,Math.floor(x)),f=x-i,a=hex(st[i]),b=hex(st[i+1]);return'rgb('+a.map((v,k)=>Math.round(v+(b[k]-v)*f)).join(',')+')';}
+function unitLabel(v){
+  if(!Number.isFinite(v))return'—';
+  const d=S.cmp==='delta';
+  if(d&&S.dm==='rel')return(v>0?'+':'')+fmtN(v,1)+' %';
+  if(S.met==='pct')return d?(v>0?'+':'')+fmtN(v,2)+' p.p.':fmtN(v,2)+' %';
+  return d?(v>0?'+':'')+'R$ '+fmtN(v,2):'R$ '+fmtN(v,2);
+}
+/* ---------- mapa ---------- */
+const svg=$('map'),gu=$('gu'),gh=$('gh'),gb=$('gb'),NS='http://www.w3.org/2000/svg';
+svg.setAttribute('viewBox','0 0 '+GEO.w+' '+GEO.h);
+const pathOf=[],hatchOf=[];
+GEO.ufs.forEach((u,i)=>{const p=document.createElementNS(NS,'path');p.setAttribute('d',u.d);p.setAttribute('class','uf');p.setAttribute('fill-rule','evenodd');p.dataset.i=i;gu.appendChild(p);pathOf.push(p);
+  const h=document.createElementNS(NS,'path');h.setAttribute('d',u.d);h.setAttribute('class','hatch');h.setAttribute('fill-rule','evenodd');h.style.display='none';gh.appendChild(h);hatchOf.push(h);});
+GEO.regs.forEach(r=>{const p=document.createElementNS(NS,'path');p.setAttribute('d',r.b);p.setAttribute('class','rb');gb.appendChild(p);});
+let UNITS=[],VALS=[];
+function unitOfUf(i){return S.lvl==='uf'?UNITS[i]:UNITS.find(u=>u.ufs.includes(i));}
+function renderMap(){
+  UNITS=units();VALS=UNITS.map(u=>cur(S.node,u));
+  const fin=VALS.map(x=>x.v).filter(Number.isFinite);const div=S.cmp==='delta';
+  let lo=0,hi=1;
+  if(fin.length){const s=[...fin].sort((a,b)=>a-b),q=(p)=>s[Math.min(s.length-1,Math.max(0,Math.round(p*(s.length-1))))];
+    if(div){const m=Math.max(Math.abs(q(.03)),Math.abs(q(.97)))||1;lo=-m;hi=m;}else{lo=Math.min(0,q(0));hi=q(.97)||q(1)||1;if(S.lvl==='reg'||s.length<8){hi=s[s.length-1]||1;}}}
+  const st=div?DIV:SEQ;
+  $('lbar').style.background='linear-gradient(90deg,'+st.join(',')+')';
+  $('lmin').textContent=(div&&lo<0?'':'')+unitLabel(lo);$('lmax').textContent=unitLabel(hi);
+  GEO.ufs.forEach((u,i)=>{const un=unitOfUf(i),r=VALS[UNITS.indexOf(un)];const p=pathOf[i],h=hatchOf[i];
+    const fc=Number.isFinite(r.v)?ramp(st,(r.v-lo)/(hi-lo||1)):'var(--na)';p.setAttribute('fill',fc);
+    p.style.stroke=(S.lvl==='reg'&&un.id!==S.sel)?fc:'';
+    h.style.display=(!Number.isFinite(r.v)||r.n<30)?'block':'none';p.classList.toggle('sel',un.id===S.sel);p.classList.remove('dim');});
+  renderRank();
+}
+function renderRank(){
+  const rows=UNITS.map((u,i)=>({u,r:VALS[i]})).filter(x=>Number.isFinite(x.r.v)).sort((a,b)=>b.r.v-a.r.v);
+  const m=Math.max(...rows.map(x=>Math.abs(x.r.v)),1e-9);
+  $('rank').innerHTML=rows.map(x=>`<div class="r${x.u.id===S.sel?' sel':''}" data-id="${x.u.id}"><span>${x.u.sigla.length<=2?x.u.sigla:x.u.sigla.slice(0,3)}</span><div><div class="b${x.r.v<0?' neg':''}" style="width:${Math.max(1,Math.abs(x.r.v)/m*100)}%"></div></div><span class="v">${unitLabel(x.r.v)}${x.r.n<30?' ⚠':''}</span></div>`).join('');
+  $('rank').querySelectorAll('.r').forEach(el=>el.onclick=()=>{S.sel=el.dataset.id;refresh();});
+}
+const tip=$('tip');
+function showTip(ev,i){
+  const un=unitOfUf(i),k=UNITS.indexOf(un),r=VALS[k];const nm=S.lvl==='uf'?GEO.ufs[i].n:'Região '+un.name;
+  let h=`<b>${nm}</b>${AREAS[S.area].n}<br>`;
+  if(S.cmp==='delta'){h+=`${EDS[0]}: ${unitLabel(r.a.v)} (n=${r.a.n})<br>${EDS[1]}: ${unitLabel(r.b.v)} (n=${r.b.n})<br><b style="margin:3px 0 0">Variação: ${unitLabel(r.v)}</b>`;}
+  else h+=`${S.cmp}: <b style="display:inline">${unitLabel(r.v)}</b><br>Famílias na amostra: ${r.n.toLocaleString('pt-BR')}`;
+  if(!Number.isFinite(r.v))h+='<br><span class="w">Sem dados neste recorte.</span>';else if(r.n<30)h+='<br><span class="w">⚠ Poucas famílias na amostra: estimativa pouco confiável.</span>';
+  tip.innerHTML=h;tip.style.display='block';moveTip(ev);
+}
+function moveTip(ev){const w=tip.offsetWidth,hh=tip.offsetHeight;let x=ev.clientX+14,y=ev.clientY+14;if(x+w>innerWidth-6)x=ev.clientX-w-14;if(y+hh>innerHeight-6)y=ev.clientY-hh-14;tip.style.left=x+'px';tip.style.top=y+'px';}
+pathOf.forEach((p,i)=>{
+  p.addEventListener('mousemove',ev=>{showTip(ev,i);const un=unitOfUf(i);pathOf.forEach((q,j)=>q.classList.toggle('dim',S.lvl==='reg'&&!un.ufs.includes(j)));});
+  p.addEventListener('mouseleave',()=>{tip.style.display='none';pathOf.forEach(q=>q.classList.remove('dim'));});
+  p.addEventListener('click',()=>{S.sel=unitOfUf(i).id;refresh();});
+});
+/* ---------- árvore (painel direito) ---------- */
+function nodeSums(ed,u){
+  const C=chunk(ed),mask=new Uint8Array(NC);for(const c of u.cells)mask[c]=1;
+  const Sx=new Float64Array(NN);let N=0,n=0;for(const c of u.cells){N+=C.N[c];n+=C.n[c];}
+  for(let l=0;l<NN;l++){if(kind[l]!==2||!tipoOK[tipoN[l]])continue;let a=0;for(let k=C.start[l];k<C.start[l+1];k++){const c=C.cell[k];if(mask[c])a+=C.val[k]*C.N[c];}Sx[l]=a;}
+  for(let i=NN-1;i>0;i--)Sx[parent[i]]+=Sx[i];
+  return{S:Sx,N,n};
+}
+function selUnit(){if(S.sel==='BR')return brUnit();return UNITS.find(u=>u.id===S.sel)||brUnit();}
+function dispVal(A,ed,i){
+  if(A.N<=0)return NaN;
+  if(S.met==='rs')return A.S[i]/A.N*(ed===EDS[0]?scale17():1);
+  const d=S.pb==='parent'&&i>0?A.S[parent[i]]:A.S[0];return d>0?A.S[i]/d*100:NaN;
+}
+function deltaOf(a,b){if(!Number.isFinite(a)||!Number.isFinite(b))return NaN;return S.dm==='abs'?b-a:(a>0?(b/a-1)*100:NaN);}
+function dcls(v){return v>0?'pos':v<0?'neg':'';}
+function sortKids(i,A17,A24){
+  return kids[i].slice().sort((x,y)=>{
+    if(kind[x]===1&&kind[y]!==1)return 1;if(kind[y]===1&&kind[x]!==1)return -1;
+    const vx=Math.max(A17.S[x]||0,A24.S[x]||0),vy=Math.max(A17.S[y]||0,A24.S[y]||0);return vy-vx;});
+}
+function renderTree(){
+  const u=selUnit(),A17=nodeSums(EDS[0],u),A24=nodeSums(EDS[1],u);
+  const pct=S.met==='pct',un=pct?'%':'R$';
+  $('selinfo').innerHTML=`<b>${u.name}</b> · ${AREAS[S.area].n} · ${META.classes[S.cls]} · n = ${A17.n.toLocaleString('pt-BR')} (${EDS[0]}) / ${A24.n.toLocaleString('pt-BR')} (${EDS[1]}) famílias na amostra${Math.min(A17.n,A24.n)<30?' <span class="tag">⚠ amostra pequena</span>':''}`;
+  const rows=[];
+  (function walk(i){
+    const a=dispVal(A17,EDS[0],i),b=dispVal(A24,EDS[1],i);
+    const zero=(A17.S[i]||0)===0&&(A24.S[i]||0)===0;
+    if(i>0&&S.hideZ&&zero)return;
+    const open=S.open.has(i),has=kids[i].length>0;
+    const d=deltaOf(a,b);
+    let tag='';if(kind[i]===1)tag='<span class="tag">somados: sem correspondência exata entre as edições</span>';
+    else if(kind[i]===2&&cmpN[i]===1)tag='<span class="tag">só em 2017-18</span>';else if(kind[i]===2&&cmpN[i]===2)tag='<span class="tag">só em 2024-25</span>';
+    else if(kind[i]===2&&cmpN[i]>=3){const tx={3:'equivalente (nome alternativo)',4:'equivalência provável (similaridade)',5:'equivalente (de-para manual)'}[cmpN[i]];tag=`<span class="tag ok">${tx}</span>`;}
+    const codes=kind[i]===2?`${c17[i]?'17-18: '+c17[i]:''}${c17[i]&&c24[i]?' | ':''}${c24[i]?'24-25: '+c24[i]:''}`:'';
+    const sub=kind[i]===2?`<span class="cod">${alt[i]?' · 17-18: '+alt[i]+' · ':' · '}${codes}</span>`:'';
+    rows.push(`<tr class="node${i===S.node?' cur':''}" data-i="${i}" title="${codes.replace(/"/g,'&quot;')}"><td style="padding-left:${6+depth[i]*13}px"><span class="tg" data-t="${i}">${has?(open?'▾':'▸'):''}</span>${names[i]}${tag}${sub}</td>`+
+      `<td>${fmtN(a,2)}</td><td>${fmtN(b,2)}</td><td class="${dcls(d)}">${Number.isFinite(d)?(d>0?'+':'')+fmtN(d,S.dm==='rel'?1:2):'—'}</td></tr>`);
+    if(has&&open)for(const k of sortKids(i,A17,A24))walk(k);
+  })(0);
+  const dl=S.dm==='rel'?'Var. (%)':(pct?'Var. (p.p.)':'Var. (R$)');
+  $('tree').innerHTML=`<thead><tr><th>Categoria · grupo · subgrupo · item</th><th>${EDS[0]} (${un})</th><th>${EDS[1]} (${un})</th><th>${dl}</th></tr></thead><tbody>${rows.join('')}</tbody>`;
+  $('tree').querySelectorAll('tr.node').forEach(tr=>tr.onclick=ev=>{const i=+tr.dataset.i;
+    if(ev.target.classList.contains('tg')){if(S.open.has(i))S.open.delete(i);else S.open.add(i);renderTree();return;}
+    S.node=i;if(kids[i].length&&!S.open.has(i))S.open.add(i);refresh();});
+}
+function crumb(){
+  const p=[];let i=S.node;while(i>=0){p.unshift(i);if(i===0)break;i=parent[i];}
+  $('crumb').innerHTML='Mostrando no mapa: '+p.map((x,k)=>k===p.length-1?`<b>${names[x]}</b>`:`<a data-i="${x}">${names[x]}</a>`).join(' › ');
+  $('crumb').querySelectorAll('a').forEach(a=>a.onclick=()=>{S.node=+a.dataset.i;refresh();});
+}
+function refresh(){
+  setTipo();
+  const keys=(S.cmp==='delta'?EDS:[S.cmp]).map(e=>e+'|'+S.cls);
+  EDS.forEach(e=>{if(!keys.includes(e+'|'+S.cls))keys.push(e+'|'+S.cls);});
+  ensure(keys,()=>{
+    $('dmWrap').style.display=S.cmp==='delta'?'':'none';$('pbWrap').style.display=S.met==='pct'?'':'none';
+    UNITS=units();if(S.sel!=='BR'&&!UNITS.find(u=>u.id===S.sel))S.sel='BR';
+    crumb();renderMap();renderTree();
+  });
+}
+/* ---------- controles ---------- */
+function seg(id,key,after){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{S[key]=b.dataset.v;$(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(after)after();memo.clear();refresh();});}
+seg('cmp','cmp');seg('met','met');seg('dm','dm');seg('lvl','lvl',()=>{S.sel='BR';});
+$('area').innerHTML=AREAS.map((a,i)=>`<option value="${i}">${a.n}</option>`).join('');
+$('cls').innerHTML=META.classes.map((c,i)=>`<option value="${i}">${c}</option>`).join('');
+$('area').onchange=e=>{S.area=+e.target.value;memo.clear();refresh();};
+$('cls').onchange=e=>{S.cls=+e.target.value;memo.clear();refresh();};
+$('tipo').onchange=e=>{S.tipo=e.target.value;memo.clear();refresh();};
+$('pb').onchange=e=>{S.pb=e.target.value;refresh();};
+$('ipca').onchange=e=>{S.ipca=+e.target.value;refresh();};
+$('hideZ').onclick=()=>{S.hideZ=!S.hideZ;$('hideZ').classList.toggle('on',S.hideZ);renderTree();};
+$('exp').onclick=()=>{const add=[];S.open.forEach(i=>kids[i].forEach(k=>add.push(k)));add.forEach(k=>S.open.add(k));renderTree();};
+$('col').onclick=()=>{S.open=new Set([0]);renderTree();};
+$('csv').onclick=()=>{
+  const L=[['unidade','area','segmento','no','tipo_despesa','medida','valor_'+EDS[0],'valor_'+EDS[1],'variacao','n_amostra_'+EDS[0],'n_amostra_'+EDS[1]].join(';')];
+  const sv=S.cmp,sd=S.dm;S.cmp='delta';
+  for(const u of units()){const r=cur(S.node,u);L.push([u.name,AREAS[S.area].n,META.classes[S.cls],names[S.node],S.tipo,S.met==='pct'?'% ('+S.pb+')':'R$/mes/familia',r.a.v,r.b.v,r.v,r.a.n,r.b.n].map(x=>typeof x==='number'?String(x).replace('.',','):x).join(';'));}
+  S.cmp=sv;S.dm=sd;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+L.join('\n')],{type:'text/csv'}));a.download='pof_mapa_atual.csv';a.click();
+};
+$('subt').textContent=META.subtitulo;
+$('foot').innerHTML=META.rodape;
+if(META.ipca){$('ipcaWrap').style.display='';}
+$('hideZ').classList.add('on');
+refresh();
+</script>
+</body>
+</html>
